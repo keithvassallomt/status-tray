@@ -45,6 +45,9 @@ const DEBUG = false;
 // 'activate-double' click action. Clutter no longer exposes a click count on
 // events, so this is tracked manually.
 const DOUBLE_CLICK_INTERVAL_MS = 400;
+// Activate waits on the activation token call, so an app that never answers
+// it must not hold up the click for D-Bus's default 25 seconds.
+const ACTIVATION_TOKEN_TIMEOUT_MS = 1000;
 const FALLBACK_ICON_NAME = 'image-loading-symbolic';
 const PIXMAPS_FORMAT = Cogl.PixelFormat.ARGB_8888;
 // IconPixmap's D-Bus type. Some apps answer Get for a property they don't
@@ -2077,7 +2080,7 @@ const TrayItem = GObject.registerClass({
 
         const cancellable = this._cancellable;
         this._proxy.call('ProvideXdgActivationToken', new GLib.Variant('(s)', [token]),
-            Gio.DBusCallFlags.NONE, 1000, cancellable, (proxy, result) => {
+            Gio.DBusCallFlags.NONE, ACTIVATION_TOKEN_TIMEOUT_MS, cancellable, (proxy, result) => {
                 try {
                     proxy.call_finish(result);
                 } catch (e) {
