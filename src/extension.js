@@ -45,6 +45,11 @@ const DEBUG = false;
 // 'activate-double' click action. Clutter no longer exposes a click count on
 // events, so this is tracked manually.
 const DOUBLE_CLICK_INTERVAL_MS = 400;
+// Clutter.ClickGesture and LongPressGesture arrived in GNOME 49. Before that,
+// TrayItem tells taps from long presses itself, using the long-press duration
+// those gestures default to.
+const HAS_TOUCH_GESTURES = !!Clutter.LongPressGesture;
+const LONG_PRESS_MS = 500;
 // Activate waits on the activation token call, so an app that never answers
 // it must not hold up the click for D-Bus's default 25 seconds.
 const ACTIVATION_TOKEN_TIMEOUT_MS = 1000;
@@ -359,6 +364,10 @@ const TrayItem = GObject.registerClass({
         this._proxy = null;
         this._cancellable = new Gio.Cancellable();
         this._clickTimeoutId = 0;
+        // Where the touch being tracked began, on GNOME 48 and earlier; see
+        // _trackTouch.
+        this._touchOrigin = null;
+        this._longPressTimeoutId = 0;
         // Cleared once the app turns out not to implement
         // ProvideXdgActivationToken, so later clicks go straight to Activate.
         this._supportsActivationToken = true;
@@ -401,6 +410,9 @@ const TrayItem = GObject.registerClass({
         // EVENT_STOP can't suppress it. Disable it and drive every click from
         // vfunc_event below so the configured action is the only behaviour.
         this._clickGesture?.set_enabled(false);
+
+        if (HAS_TOUCH_GESTURES)
+            this._addTouchGestures();
 
         this._initProxy();
         this._resolveFlatpakAppPath();
@@ -1977,6 +1989,9 @@ const TrayItem = GObject.registerClass({
     }
 
     vfunc_event(event) {
+        if (!HAS_TOUCH_GESTURES)
+            this._trackTouch(event);
+
         if (event.type() !== Clutter.EventType.BUTTON_PRESS)
             return Clutter.EVENT_PROPAGATE;
 
@@ -1995,16 +2010,22 @@ const TrayItem = GObject.registerClass({
         if (button !== Clutter.BUTTON_PRIMARY)
             return Clutter.EVENT_PROPAGATE;
 
+        this._primaryClick(event.get_time());
+        return Clutter.EVENT_STOP;
+    }
+
+    // A left click, or a tap.
+    _primaryClick(timestamp) {
         const mode = this._settings.get_string('click-action');
 
         if (mode === 'menu') {
             this.menu.toggle();
-            return Clutter.EVENT_STOP;
+            return;
         }
 
         if (mode === 'activate') {
-            this._primaryActivate(event.get_time());
-            return Clutter.EVENT_STOP;
+            this._primaryActivate(timestamp);
+            return;
         }
 
         // 'activate-double': open on double click, menu on single click.
@@ -2014,7 +2035,7 @@ const TrayItem = GObject.registerClass({
         // timer runs out and shows the menu.
         if (this._clickTimeoutId) {
             this._clearClickTimeout();
-            this._primaryActivate(event.get_time());
+            this._primaryActivate(timestamp);
         } else {
             this._clickTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
                 DOUBLE_CLICK_INTERVAL_MS, () => {
@@ -2023,7 +2044,6 @@ const TrayItem = GObject.registerClass({
                     return GLib.SOURCE_REMOVE;
                 });
         }
-        return Clutter.EVENT_STOP;
     }
 
     _clearClickTimeout() {
@@ -2031,6 +2051,85 @@ const TrayItem = GObject.registerClass({
             GLib.source_remove(this._clickTimeoutId);
             this._clickTimeoutId = 0;
         }
+    }
+
+    // Touch never reaches vfunc_event as a button press, so it gets gestures
+    // of its own, which leave the mouse to vfunc_event. They act on release
+    // or after a hold, never on touch-down: opening the menu takes a grab,
+    // which would keep a swipe that starts on the icon (down from the panel,
+    // say) from reaching the gesture it was meant for.
+    _addTouchGestures() {
+        const touchOnly = (_gesture, event) =>
+            event.type() === Clutter.EventType.TOUCH_BEGIN;
+
+        const tapGesture = new Clutter.ClickGesture();
+        tapGesture.connectObject(
+            'should-handle-sequence', touchOnly,
+            'recognize', () => this._primaryClick(Clutter.get_current_event_time()),
+            this);
+        this.add_action(tapGesture);
+
+        const longPressGesture = new Clutter.LongPressGesture();
+        longPressGesture.connectObject(
+            'should-handle-sequence', touchOnly,
+            'recognize', () => this._longPress(),
+            this);
+        this.add_action(longPressGesture);
+    }
+
+    // _addTouchGestures by hand, for GNOME 48 and earlier: a touch that ends
+    // within the drag threshold of where it began is a tap, and one held there
+    // for LONG_PRESS_MS is a long press.
+    _trackTouch(event) {
+        const type = event.type();
+
+        if (type === Clutter.EventType.TOUCH_BEGIN) {
+            this._cancelTouch();
+            this._touchOrigin = event.get_coords();
+            this._longPressTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
+                LONG_PRESS_MS, () => {
+                    this._longPressTimeoutId = 0;
+                    this._touchOrigin = null;
+                    this._longPress();
+                    return GLib.SOURCE_REMOVE;
+                });
+            return;
+        }
+
+        const touchTypes = [
+            Clutter.EventType.TOUCH_UPDATE,
+            Clutter.EventType.TOUCH_END,
+            Clutter.EventType.TOUCH_CANCEL,
+        ];
+        if (!this._touchOrigin || !touchTypes.includes(type))
+            return;
+
+        const [x, y] = event.get_coords();
+        const [originX, originY] = this._touchOrigin;
+        const threshold = St.Settings.get().drag_threshold;
+        const moved = Math.abs(x - originX) > threshold ||
+            Math.abs(y - originY) > threshold;
+
+        if (type === Clutter.EventType.TOUCH_UPDATE && !moved)
+            return;
+
+        this._cancelTouch();
+        if (type === Clutter.EventType.TOUCH_END && !moved)
+            this._primaryClick(event.get_time());
+    }
+
+    _cancelTouch() {
+        this._touchOrigin = null;
+        if (this._longPressTimeoutId) {
+            GLib.source_remove(this._longPressTimeoutId);
+            this._longPressTimeoutId = 0;
+        }
+    }
+
+    // Touch has no right click, so a long press opens the menu instead.
+    _longPress() {
+        if (!this.menu.isOpen)
+            this.menu.toggle();
     }
 
     toggleMenuWithKeyFocus() {
@@ -2132,6 +2231,7 @@ const TrayItem = GObject.registerClass({
         }
 
         this._clearClickTimeout();
+        this._cancelTouch();
 
         if (this._menuOpenStateId && this.menu) {
             this.menu.disconnect(this._menuOpenStateId);

@@ -133,6 +133,9 @@ In every mode, right click shows the menu and middle click triggers the app's
 secondary action. Apps that don't expose a working activate action fall back to
 showing the menu.
 
+On a touchscreen, a tap does what a left click does, and a long press shows the
+menu.
+
 ### App Management
 
 - **Enable/Disable Apps** - Toggle visibility for individual applications

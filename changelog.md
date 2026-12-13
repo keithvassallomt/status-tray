@@ -4,6 +4,11 @@ All notable changes to Status Tray will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- Tapping a tray icon on a touchscreen now does what a left click does, following the click action setting, and a long press shows the icon's menu. Taps used to do nothing: Status Tray handled mouse clicks itself and never looked at touches. Taps and long presses only act once the finger lifts or has been held still, so a swipe that starts on an icon, such as one down from the panel, still reaches whatever handles that swipe.
+
 ## [2.11] - 2026-12-13
 
 ### Fixed
