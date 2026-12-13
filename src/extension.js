@@ -356,6 +356,9 @@ const TrayItem = GObject.registerClass({
         this._proxy = null;
         this._cancellable = new Gio.Cancellable();
         this._clickTimeoutId = 0;
+        // Cleared once the app turns out not to implement
+        // ProvideXdgActivationToken, so later clicks go straight to Activate.
+        this._supportsActivationToken = true;
 
         // Preliminary ID; updated later with SNI Id/ToolTip when available
         this._appId = this._extractId(busName, objectPath);
@@ -2054,7 +2057,7 @@ const TrayItem = GObject.registerClass({
 
         // Mutter 49+ accepts a null app info, avoiding a startup cursor for
         // an already running app. Older shells still use plain Activate.
-        if (!this._proxy || this._supportsActivationToken === false ||
+        if (!this._proxy || !this._supportsActivationToken ||
             Number.parseInt(Config.PACKAGE_VERSION, 10) < 49 ||
             GLib.getenv('XDG_SESSION_TYPE') !== 'wayland') {
             activate();
@@ -2062,14 +2065,11 @@ const TrayItem = GObject.registerClass({
         }
 
         // Give the app the click's focus token before it raises its window.
-        // Otherwise Wayland clients can just get a “window is ready” banner.
-        let context, token;
-        try {
-            context = global.create_app_launch_context(timestamp, -1);
-            token = context.get_startup_notify_id(null, []);
-        } catch (e) {
-            debug(`Could not request an activation token: ${e}`);
-        }
+        // Otherwise Wayland clients can just get a "window is ready" banner.
+        // Adapted from provideActivationToken() in the AppIndicator extension
+        // (https://github.com/ubuntu/gnome-shell-extension-appindicator).
+        const context = global.create_app_launch_context(timestamp, -1);
+        const token = context.get_startup_notify_id(null, []);
         if (!token) {
             activate();
             return;
