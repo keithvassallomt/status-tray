@@ -4,6 +4,11 @@ All notable changes to Status Tray will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- On GNOME 49 and later, opening an app from its tray icon (with the click action set to open it) now brings its window to the front. An app whose window was minimized could stay minimized, and GNOME showed an "is ready" notification instead. Wayland only lets an app take focus with an activation token from the click that asked for it, and Status Tray asked the app to open without passing one on. It now hands the app a token first, if the app accepts one. Thanks to [@tigerlaibao](https://github.com/tigerlaibao) for the fix (#43).
+
 ## [2.10] - 2026-11-19
 
 ### Fixed
