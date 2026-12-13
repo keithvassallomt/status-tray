@@ -23,6 +23,7 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -102,6 +103,9 @@ const SNI_INTERFACE_XML = `
     <method name="ContextMenu">
       <arg name="x" type="i" direction="in"/>
       <arg name="y" type="i" direction="in"/>
+    </method>
+    <method name="ProvideXdgActivationToken">
+      <arg name="token" type="s" direction="in"/>
     </method>
     <method name="Activate">
       <arg name="x" type="i" direction="in"/>
@@ -1993,7 +1997,7 @@ const TrayItem = GObject.registerClass({
         }
 
         if (mode === 'activate') {
-            this._primaryActivate();
+            this._primaryActivate(event.get_time());
             return Clutter.EVENT_STOP;
         }
 
@@ -2004,7 +2008,7 @@ const TrayItem = GObject.registerClass({
         // timer runs out and shows the menu.
         if (this._clickTimeoutId) {
             this._clearClickTimeout();
-            this._primaryActivate();
+            this._primaryActivate(event.get_time());
         } else {
             this._clickTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
                 DOUBLE_CLICK_INTERVAL_MS, () => {
@@ -2040,13 +2044,50 @@ const TrayItem = GObject.registerClass({
         return [Math.round(x), Math.round(y)];
     }
 
-    _primaryActivate() {
+    _primaryActivate(timestamp) {
         const isMenu = this._proxy?.get_cached_property('ItemIsMenu')?.deep_unpack() ?? false;
         if (isMenu) {
             this.menu.toggle();
             return;
         }
-        this._callSNIMethod('Activate', () => this.menu.toggle());
+        const activate = () => this._callSNIMethod('Activate', () => this.menu.toggle());
+
+        // Mutter 49+ accepts a null app info, avoiding a startup cursor for
+        // an already running app. Older shells still use plain Activate.
+        if (!this._proxy || this._supportsActivationToken === false ||
+            Number.parseInt(Config.PACKAGE_VERSION, 10) < 49 ||
+            GLib.getenv('XDG_SESSION_TYPE') !== 'wayland') {
+            activate();
+            return;
+        }
+
+        // Give the app the click's focus token before it raises its window.
+        // Otherwise Wayland clients can just get a “window is ready” banner.
+        let context, token;
+        try {
+            context = global.create_app_launch_context(timestamp, -1);
+            token = context.get_startup_notify_id(null, []);
+        } catch (e) {
+            debug(`Could not request an activation token: ${e}`);
+        }
+        if (!token) {
+            activate();
+            return;
+        }
+
+        const cancellable = this._cancellable;
+        this._proxy.call('ProvideXdgActivationToken', new GLib.Variant('(s)', [token]),
+            Gio.DBusCallFlags.NONE, 1000, cancellable, (proxy, result) => {
+                try {
+                    proxy.call_finish(result);
+                } catch (e) {
+                    context.launch_failed(token);
+                    if (e.matches(Gio.DBusError, Gio.DBusError.UNKNOWN_METHOD))
+                        this._supportsActivationToken = false;
+                }
+                if (!cancellable.is_cancelled())
+                    activate();
+            });
     }
 
     _secondaryActivate() {
