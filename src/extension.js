@@ -2878,8 +2878,8 @@ class IconStripButton extends PanelMenu.Button {
         this._view.slide(expanded, animate);
     }
 
-    // For the toggle-menu shortcut: opens the strip if need be, and the first
-    // icon's menu with it.
+    // For the status-tray-toggle-menu shortcut: opens the strip if need be,
+    // and the first icon's menu with it.
     toggleMenuWithKeyFocus() {
         const trayItem = this._items.find(t => t.container.visible);
         if (!trayItem)
@@ -3655,10 +3655,19 @@ export default class StatusTrayExtension extends Extension {
             this
         );
 
+        // Mutter keeps one keybinding per name for the whole shell, and other
+        // extensions also register 'toggle-menu', where 2.12 and earlier kept
+        // the shortcut. Move a shortcut set there to the prefixed key.
+        const oldShortcut = this._settings.get_user_value('toggle-menu');
+        if (oldShortcut) {
+            this._settings.set_value('status-tray-toggle-menu', oldShortcut);
+            this._settings.reset('toggle-menu');
+        }
+
         // POPUP is required for the toggle to close the menu again: without it
         // the shortcut is swallowed while a popup menu holds the grab.
         Main.wm.addKeybinding(
-            'toggle-menu',
+            'status-tray-toggle-menu',
             this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
@@ -3677,7 +3686,7 @@ export default class StatusTrayExtension extends Extension {
     disable() {
         debug('Extension disabling...');
 
-        Main.wm.removeKeybinding('toggle-menu');
+        Main.wm.removeKeybinding('status-tray-toggle-menu');
 
         if (this._watcher) {
             this._watcher.destroy();

@@ -271,14 +271,14 @@ Main extension controller. Extends `Extension.Extension`.
 
 | Method | Description |
 |--------|-------------|
-| `enable()` | Start watcher, load settings, create items, register the `toggle-menu` keybinding |
+| `enable()` | Start watcher, load settings, create items, move a shortcut from the old `toggle-menu` key, register the `status-tray-toggle-menu` keybinding |
 | `disable()` | Remove the keybinding, destroy all items and the overflow button or icon strip, stop watcher |
 | `_refreshItems()` | Recreate items (after settings change) |
 | `_reorderItems()` | Update panel positions based on app-order |
 | `_applyOverflow()` | Show/hide inline items and (re)build the overflow button, or hand over to `_applyIconStrip()` in the `'strip'` mode |
 | `_applyIconStrip()` | Move the overflowed items into the icon strip and lay out the inline items, the chevron and the strip |
 | `_destroyIconStrip()` | Destroy the icon strip, which hands its items back to the panel box first, remembering whether it was open |
-| `_keyboardTarget()` | Leftmost visible non-passive item outside the icon strip, or the strip button or overflow button, for the `toggle-menu` shortcut |
+| `_keyboardTarget()` | Leftmost visible non-passive item outside the icon strip, or the strip button or overflow button, for the `status-tray-toggle-menu` shortcut |
 
 #### Settings Handlers
 
@@ -446,7 +446,7 @@ every panel menu would then open on hover.
   scrolls an item into view at once, without easing, when its menu opens
   (including by hovering from another menu) or keyboard focus reaches it.
 - `toggleMenuWithKeyFocus()` opens the strip without animating, then the
-  first item's menu, for the `toggle-menu` shortcut.
+  first item's menu, for the `status-tray-toggle-menu` shortcut.
 
 ---
 
@@ -709,7 +709,8 @@ _activateMenuItem(itemId) {
 | `icon-size` | `i` | `16` | Size in pixels of tray icons shown in the top bar and the overflow button's dynamic preview; range 14-20 |
 | `icon-padding` | `i` | `4` | Gap in pixels between adjacent tray icons; applied as half this value of horizontal padding per side to each tray button and the overflow button; range 0-20 |
 | `click-action` | `s` | `'menu'` | Left-click behaviour: `'menu'` shows the app menu (default), `'activate'` opens the app window (menu on right click), `'activate-double'` opens the window on double click (menu on single click). Right click always shows the menu; middle click triggers `SecondaryActivate` |
-| `toggle-menu` | `as` | `[]` | Keyboard shortcut that opens the leftmost visible tray menu and focuses it, falling back to the overflow button when every item is overflowed (in the icon strip, it opens the strip and its first item's menu); empty means unbound |
+| `status-tray-toggle-menu` | `as` | `[]` | Keyboard shortcut that opens the leftmost visible tray menu and focuses it, falling back to the overflow button when every item is overflowed (in the icon strip, it opens the strip and its first item's menu); empty means unbound. Prefixed because Mutter keeps one keybinding per name across all extensions |
+| `toggle-menu` | `as` | `[]` | Unused: where 2.12 and earlier kept the shortcut. `enable()` moves a value set here to `status-tray-toggle-menu` and resets this key |
 | `app-order` | `as` | `[]` | Custom app ordering |
 | `icon-overrides` | `a{ss}` | `{}` | App ID → icon name/path |
 | `icon-fallback-overrides` | `as` | `[]` | App IDs where override is fallback-only |
@@ -792,7 +793,7 @@ StatusTrayPreferences (Adw.PreferencesWindow)
 └── Adw.PreferencesPage ("Behaviour")
     ├── Adw.PreferencesGroup ("Interaction")
     │   ├── Click action (Adw.ComboRow) → click-action
-    │   └── Open menu shortcut (Adw.ActionRow) → toggle-menu
+    │   └── Open menu shortcut (Adw.ActionRow) → status-tray-toggle-menu
     └── Adw.PreferencesGroup ("Overflow")
         ├── Enable overflow (Adw.SwitchRow) → overflow-enabled
         ├── Mode (Adw.ComboRow: Icon menu / Icon strip) → overflow-mode

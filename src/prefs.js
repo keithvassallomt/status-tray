@@ -1902,14 +1902,14 @@ export default class StatusTrayPreferences extends ExtensionPreferences {
         shortcutRow.add_suffix(shortcutLabel);
 
         const syncShortcutLabel = () => {
-            shortcutLabel.accelerator = this._settings.get_strv('toggle-menu')[0] ?? '';
+            shortcutLabel.accelerator = this._settings.get_strv('status-tray-toggle-menu')[0] ?? '';
         };
         syncShortcutLabel();
 
         shortcutRow.connect('activated', () => {
             const dialog = new ShortcutDialog();
             dialog.connect('shortcut-selected', (_dialog, accel) => {
-                this._settings.set_strv('toggle-menu', accel ? [accel] : []);
+                this._settings.set_strv('status-tray-toggle-menu', accel ? [accel] : []);
                 syncShortcutLabel();
             });
             dialog.present(this._window);
