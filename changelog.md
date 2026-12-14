@@ -4,7 +4,7 @@ All notable changes to Status Tray will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.14] - 2026-12-14
 
 ### Fixed
 - Status Tray no longer adds a new item to Top Bar Organizer Plus each time a tray app restarts. Status Tray put each icon in the top bar as soon as its app registered, under a name taken from the app's D-Bus connection, which changes every time the app starts. Top Bar Organizer Plus remembers every name it sees, so its list kept growing. An icon now goes into the top bar the first time it shows, named after its app. Items Top Bar Organizer Plus has already recorded stay until you remove them there. Thanks to [@sojusnik](https://github.com/sojusnik) for the report (#45).
