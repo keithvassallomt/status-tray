@@ -3752,6 +3752,8 @@ export default class StatusTrayExtension extends Extension {
         });
 
         trayItem.connect('passive-changed', () => {
+            if (!trayItem._isPassive && !trayItem._inPanel)
+                this._placeItem(trayItem);
             this._applyOverflow();
         });
 
@@ -3768,21 +3770,27 @@ export default class StatusTrayExtension extends Extension {
                     this._watcher._removeItemTracking(uniqueId);
             }
         });
+    }
 
-        const appId = storedAppId || extractedAppId;
+    // An item joins the panel the first time it shows, not when its app
+    // registers it. By then it has read the app's properties, so its status
+    // area role names the app rather than the app's unique bus name. A bus
+    // name changes every time the app restarts, and extensions that remember
+    // roles, such as Top Bar Organizer, kept each one for good (#45).
+    _placeItem(trayItem) {
+        trayItem._inPanel = true;
+
+        // An app that gives no usable ID is still known by its bus name.
+        const appId = trayItem._appId;
+        const role = appId.startsWith(':') ? 'StatusTray-Item' : `StatusTray-${appId}`;
+
         const box = this._panelBox();
-        const position = this._calculatePosition(appId, box);
-
-        const areaKey = this._freeStatusAreaKey(`StatusTray-${appId}`);
+        const areaKey = this._freeStatusAreaKey(role);
         const boxName = this._panelBoxName();
-        const slot = this._managedBase(box) + position;
+        const slot = this._managedBase(box) + this._calculatePosition(appId, box);
         Main.panel.addToStatusArea(areaKey, trayItem, slot, boxName);
-        // addToStatusArea shows the container, but a new item starts hidden;
-        // see _isPassive in TrayItem._init.
-        trayItem.container.hide();
-        debug(`Added TrayItem: ${uniqueId} as ${areaKey} at slot ${slot} (${boxName} box)`);
+        debug(`Added TrayItem: ${appId} as ${areaKey} at slot ${slot} (${boxName} box)`);
         this._scheduleReorder();
-        this._applyOverflow();
     }
 
     _onItemUnregistered(uniqueId) {

@@ -274,6 +274,7 @@ Main extension controller. Extends `Extension.Extension`.
 | `enable()` | Start watcher, load settings, create items, move a shortcut from the old `toggle-menu` key, register the `status-tray-toggle-menu` keybinding |
 | `disable()` | Remove the keybinding, destroy all items and the overflow button or icon strip, stop watcher |
 | `_refreshItems()` | Recreate items (after settings change) |
+| `_placeItem()` | Add an item to the panel the first time it shows, under a status area role named after its app ID |
 | `_reorderItems()` | Update panel positions based on app-order |
 | `_applyOverflow()` | Show/hide inline items and (re)build the overflow button, or hand over to `_applyIconStrip()` in the `'strip'` mode |
 | `_applyIconStrip()` | Move the overflowed items into the icon strip and lay out the inline items, the chevron and the strip |
@@ -313,7 +314,7 @@ Submenu icons inside the overflow dropdown are unaffected — `_applyRowIcon()`
 always renders them at the fixed default of 16px.
 
 Every lifecycle path that changes the set of inline items
-(`_onItemRegistered`, `_onItemUnregistered`, `_refreshItems`, `_refreshIcons`,
+(an item's `passive-changed` handler, `_onItemUnregistered`, `_refreshItems`, `_refreshIcons`,
 `_refreshIconStyles`, `_reorderItems`, and the external-destroy handler)
 calls `_applyOverflow()` at the end to keep the overflow button's contents
 and position in sync.
