@@ -4,7 +4,7 @@ All notable changes to Status Tray will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.13] - 2026-12-14
 
 ### Fixed
 - Status Tray no longer takes the keyboard shortcut of another extension that uses the same setting name, such as Clipboard Indicator's shortcut to open its menu. GNOME Shell keeps one shortcut per name across all extensions, and Status Tray claimed the name `toggle-menu` even with no shortcut set. Whichever extension started first kept that name, so the other's shortcut did nothing. Status Tray's shortcut is now stored as `status-tray-toggle-menu`, and a shortcut you had already set moves across to it. Thanks to [@FedeCuci](https://github.com/FedeCuci) for the report (#44).
