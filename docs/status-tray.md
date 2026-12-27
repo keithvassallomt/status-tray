@@ -177,6 +177,7 @@ new TrayItem(
 |--------|-------------|
 | `_initProxy()` | Initialize D-Bus proxy with interface info |
 | `_updateIcon()` | Fetch and display icon from SNI |
+| `_queueIconFetch()` | Refetch the icon after a `NewIcon` signal, at most once per `NEW_ICON_INTERVAL_MS` (#46) |
 | `_resolveAppId()` | Determine stable app ID from ToolTip/IconThemePath/SNI Id |
 | `_setIcon(iconName)` | Set icon by name, via the shared `resolveIconFile()` search |
 | `_setIconFromPixmap(pixmapData)` | Set icon from ARGB pixel data, as an `St.ImageContent` gicon |
@@ -205,7 +206,7 @@ new TrayItem(
    icon name (e.g. `org.ferdium.Ferdium`); otherwise the host icon theme via
    `findIconInTheme()`, which searches the user's icon folders first and goes
    theme by theme, as GNOME does, so a user's own copy of an icon wins (#29)
-8. Ask `St.IconTheme`, then fall back to `IconPixmap`
+8. Fall back to `IconPixmap`
 9. Fallback to `image-loading-symbolic` placeholder
 
 ---

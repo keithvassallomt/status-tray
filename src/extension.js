@@ -53,6 +53,8 @@ const LONG_PRESS_MS = 500;
 // Activate waits on the activation token call, so an app that never answers
 // it must not hold up the click for D-Bus's default 25 seconds.
 const ACTIVATION_TOKEN_TIMEOUT_MS = 1000;
+// Shortest time between the icon refreshes an app's NewIcon signals cause.
+const NEW_ICON_INTERVAL_MS = 200;
 const FALLBACK_ICON_NAME = 'image-loading-symbolic';
 const PIXMAPS_FORMAT = Cogl.PixelFormat.ARGB_8888;
 // IconPixmap's D-Bus type. Some apps answer Get for a property they don't
@@ -393,6 +395,9 @@ const TrayItem = GObject.registerClass({
         // it and drop their reply if a newer refresh has begun since, so a
         // late answer can't overwrite the current icon.
         this._iconSerial = 0;
+        // See _queueIconFetch.
+        this._iconFetchTimeoutId = 0;
+        this._iconFetchQueued = false;
 
         this._icon = new St.Icon({
             style_class: 'system-status-icon status-tray-icon',
@@ -779,6 +784,35 @@ const TrayItem = GObject.registerClass({
         this._fetchIconDirect();
     }
 
+    // Nextcloud sends NewIcon over a hundred times a second while it syncs,
+    // faster than the icon can be looked up, and a lookup for every signal
+    // froze the shell (#46). Signals that arrive within NEW_ICON_INTERVAL_MS
+    // of a refresh share the next one, so the last icon sent still shows.
+    _queueIconFetch() {
+        if (this._iconFetchTimeoutId) {
+            this._iconFetchQueued = true;
+            return;
+        }
+
+        this._fetchIconDirect();
+        this._iconFetchTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
+            NEW_ICON_INTERVAL_MS, () => {
+                this._iconFetchTimeoutId = 0;
+                if (this._iconFetchQueued) {
+                    this._iconFetchQueued = false;
+                    this._queueIconFetch();
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _clearIconFetchTimeout() {
+        if (this._iconFetchTimeoutId) {
+            GLib.source_remove(this._iconFetchTimeoutId);
+            this._iconFetchTimeoutId = 0;
+        }
+    }
+
     _fetchIconDirect() {
         // Reached from the NewIcon signal as well as from initial setup. A
         // user-set override outranks whatever the app just published, so
@@ -1005,7 +1039,7 @@ const TrayItem = GObject.registerClass({
                 // the proxy cache first — invalidating causes _updateIcon to
                 // see empty cache and take the slow async path, which creates
                 // a visible blank frame between the old and new icon.
-                this._fetchIconDirect();
+                this._queueIconFetch();
             }
         );
         this._signalIds.push(newIconId);
@@ -1284,27 +1318,6 @@ const TrayItem = GObject.registerClass({
         if (this._iconThemePath && this._iconThemePath.length > 0) {
             debug(`IconThemePath inaccessible (possibly sandboxed), trying IconPixmap`);
             this._fetchIconPixmapWithFallback(iconName, false, allowCachedPixmap);
-            return;
-        }
-
-        // Manual walk missed it — ask St.IconTheme to resolve via the
-        // full FDO engine, then route through the gicon path.
-        debug(`Using GTK icon resolution for: ${iconName}`);
-
-        let resolvedFile = null;
-        try {
-            const stTheme = new St.IconTheme();
-            const paintable = stTheme.lookup_icon(iconName, 16, 0);
-            if (paintable)
-                resolvedFile = paintable.get_file?.() ?? paintable.file ?? null;
-        } catch (e) {
-            debug(`St.IconTheme lookup failed for ${iconName}: ${e.message}`);
-        }
-
-        if (resolvedFile) {
-            this._icon.set_gicon(new Gio.FileIcon({ file: resolvedFile }));
-            this._clearIconExcept('gicon');
-            this._applySymbolicStyle();
             return;
         }
 
@@ -2231,6 +2244,7 @@ const TrayItem = GObject.registerClass({
         }
 
         this._clearClickTimeout();
+        this._clearIconFetchTimeout();
         this._cancelTouch();
 
         if (this._menuOpenStateId && this.menu) {
