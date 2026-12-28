@@ -4,7 +4,7 @@ All notable changes to Status Tray will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2.15] - 2026-12-28
 
 ### Fixed
 - An app that updates its tray icon very often no longer freezes GNOME Shell, or crashes it after a few minutes. Nextcloud announces its icon again for every step of a sync, over a hundred times a second. Status Tray looked the icon up from scratch each time, and with an icon theme that has its own Nextcloud status icons, such as Papirus, it couldn't keep up. Every lookup also loaded the whole icon theme again, until the shell ran out of memory to map it into. Status Tray now refreshes an app's icon at most five times a second, always ending on the latest one, and no longer loads the theme for it. Thanks to [@dpaessler](https://github.com/dpaessler) for the report (#46).
